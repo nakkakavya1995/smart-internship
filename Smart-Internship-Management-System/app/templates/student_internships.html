@@ -97,7 +97,7 @@
 
                     <div class="student-internship-meta">
                         <span>{{ internship.location or 'Location not specified' }}</span>
-                        <span>{{ internship.internship_type or 'Not specified' }}</span>
+                        <span>{{ internship.work_mode or internship.internship_type or 'Not specified' }}</span>
                         <span>
                             {% if internship.duration_months %}
                                 {{ internship.duration_months }} months

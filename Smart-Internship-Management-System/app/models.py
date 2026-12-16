@@ -169,6 +169,8 @@ class CompanyProfile(Base):
 
     company_name = Column(String(200), nullable=False)
 
+    logo_path = Column(String(500))
+
     industry = Column(String(150))
 
     description = Column(Text)
@@ -179,13 +181,27 @@ class CompanyProfile(Base):
 
     company_size = Column(String(50))
 
+    contact_email = Column(String(255))
+
     contact_phone = Column(String(20))
+
+    hr_name = Column(String(150))
+
+    hr_email = Column(String(255))
+
+    hr_phone = Column(String(20))
 
     is_approved = Column(Boolean, default=False, nullable=False)
 
     created_at = Column(
         DateTime,
         server_default=func.now()
+    )
+
+    updated_at = Column(
+        DateTime,
+        server_default=func.now(),
+        onupdate=func.now()
     )
 
     user = relationship(
@@ -310,11 +326,15 @@ class Internship(Base):
 
     description = Column(Text, nullable=False)
 
+    eligibility = Column(Text)
+
     requirements = Column(Text)
 
     required_skills = Column(JSON)
 
     location = Column(String(200))
+
+    work_mode = Column(String(50))
 
     internship_type = Column(String(50))
 

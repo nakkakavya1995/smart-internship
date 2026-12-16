@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InternBridge | Company Profile</title>
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+    <link rel="stylesheet" href="/static/css/company.css">
+</head>
+<body>
+<div class="dashboard-layout">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">IB</div>
+            <span>InternBridge</span>
+        </div>
+
+        <div class="sidebar-label">COMPANY WORKSPACE</div>
+
+        <nav class="sidebar-nav">
+            <a href="/dashboard" class="nav-link">
+                <span class="nav-icon">▦</span> Dashboard
+            </a>
+            <a href="/company/profile" class="nav-link active">
+                <span class="nav-icon">🏢</span> Company Profile
+            </a>
+            <a href="/company/internships" class="nav-link">
+                <span class="nav-icon">▤</span> My Internships
+            </a>
+            <a href="/company/internships/new" class="nav-link">
+                <span class="nav-icon">＋</span> Post Internship
+            </a>
+            <a href="/company/applications" class="nav-link">
+                <span class="nav-icon">♙</span> Applications
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="admin-profile">
+                <div class="avatar">{{ user.full_name[0]|upper }}</div>
+                <div>
+                    <strong>{{ user.full_name }}</strong>
+                    <span>Company Account</span>
+                </div>
+            </div>
+
+            <form action="/logout" method="POST">
+                <button type="submit" class="logout-button">↪ Sign out</button>
+            </form>
+        </div>
+    </aside>
+
+    <main class="main-content company-main">
+        <header class="topbar">
+            <div>
+                <p class="breadcrumb">Company Workspace / Company Profile</p>
+                <h1>Company Profile</h1>
+            </div>
+            <div class="topbar-user">
+                <span class="status-dot"></span>
+                <span>Account active</span>
+            </div>
+        </header>
+
+        <section class="company-welcome">
+            <div class="company-welcome-identity">
+                <div class="company-logo-badge">
+                    {% if company.logo_path %}
+                    <img src="/company/{{ company.id }}/logo" alt="{{ company.company_name }} logo">
+                    {% else %}
+                    <span>{{ company.company_name[0]|upper if company.company_name else 'C' }}</span>
+                    {% endif %}
+                </div>
+                <div>
+                    <p class="eyebrow">ORGANIZATION PROFILE</p>
+                    <h2>{{ company.company_name }}</h2>
+                    <p>Keep your organization, contact, and HR details up to date for students and administrators.</p>
+                </div>
+            </div>
+            <a href="/dashboard" class="secondary-button">Back to Dashboard</a>
+        </section>
+
+        {% if request.query_params.get('updated') %}
+        <div class="message success-message">Company profile updated successfully.</div>
+        {% elif request.query_params.get('error') == 'invalid_company_name' %}
+        <div class="message warning-message">Please enter a valid company name (up to 200 characters).</div>
+        {% elif request.query_params.get('error') == 'invalid_email' %}
+        <div class="message warning-message">Please enter a valid contact or HR email address.</div>
+        {% elif request.query_params.get('error') == 'invalid_website' %}
+        <div class="message warning-message">Please enter a valid website URL (e.g. https://example.com).</div>
+        {% elif request.query_params.get('error') == 'invalid_logo_type' %}
+        <div class="message warning-message">Logo must be a PNG, JPG, JPEG, or WEBP image.</div>
+        {% elif request.query_params.get('error') == 'empty_logo' %}
+        <div class="message warning-message">Uploaded logo file is empty.</div>
+        {% elif request.query_params.get('error') == 'logo_too_large' %}
+        <div class="message warning-message">Logo image size must not exceed 5 MB.</div>
+        {% elif request.query_params.get('error') == 'invalid_logo_file' %}
+        <div class="message warning-message">The uploaded file does not appear to be a valid image.</div>
+        {% endif %}
+
+        {% if not company.is_approved %}
+        <div class="approval-notice">
+            <strong>Company approval pending</strong>
+            <p>Complete your company and HR details below so administrators can review and approve your organization.</p>
+        </div>
+        {% endif %}
+
+        <section class="form-section">
+            <form method="POST" action="/company/profile" enctype="multipart/form-data" class="internship-form">
+                <div class="form-heading">
+                    <h2>Organization &amp; Brand Details</h2>
+                    <p>Fields marked with * are required.</p>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group full-width">
+                        <label for="logo">Company logo</label>
+                        <div class="logo-upload-box">
+                            <div class="logo-preview-frame" id="logo-preview-frame">
+                                {% if company.logo_path %}
+                                <img id="logo-preview-img" src="/company/{{ company.id }}/logo" alt="{{ company.company_name }} logo">
+                                {% else %}
+                                <span id="logo-preview-fallback">{{ company.company_name[0]|upper if company.company_name else 'C' }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="logo-upload-controls">
+                                <input
+                                    type="file"
+                                    id="logo"
+                                    name="logo"
+                                    accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                                >
+                                <small>PNG, JPG, JPEG, or WEBP up to 5 MB.</small>
+                                {% if company.logo_path %}
+                                <label class="checkbox-inline">
+                                    <input type="checkbox" name="remove_logo" value="true">
+                                    <span>Remove current logo</span>
+                                </label>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="company_name">Company name *</label>
+                        <input
+                            type="text"
+                            id="company_name"
+                            name="company_name"
+                            maxlength="200"
+                            value="{{ company.company_name or '' }}"
+                            placeholder="e.g. Acme Technologies Pvt Ltd"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="industry">Industry</label>
+                        <input
+                            type="text"
+                            id="industry"
+                            name="industry"
+                            maxlength="150"
+                            value="{{ company.industry or '' }}"
+                            placeholder="e.g. Software &amp; AI, FinTech, Healthcare"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="website">Website</label>
+                        <input
+                            type="text"
+                            id="website"
+                            name="website"
+                            maxlength="500"
+                            value="{{ company.website or '' }}"
+                            placeholder="https://company.com"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="location">Location</label>
+                        <input
+                            type="text"
+                            id="location"
+                            name="location"
+                            maxlength="200"
+                            value="{{ company.location or '' }}"
+                            placeholder="e.g. Bengaluru, India"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="company_size">Company size</label>
+                        <select id="company_size" name="company_size">
+                            <option value="">Select company size</option>
+                            {% for size_option in ['1-10 employees', '11-50 employees', '51-200 employees', '201-500 employees', '501-1000 employees', '1000+ employees'] %}
+                            <option value="{{ size_option }}" {% if company.company_size == size_option %}selected{% endif %}>
+                                {{ size_option }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group full-width">
+                        <label for="description">Company description</label>
+                        <textarea
+                            id="description"
+                            name="description"
+                            rows="4"
+                            placeholder="Share your company mission, products, work culture, and what interns can expect."
+                        >{{ company.description or '' }}</textarea>
+                    </div>
+                </div>
+
+                <div class="form-section-divider">
+                    <h3>Contact Details</h3>
+                    <p>General official contact information for your company.</p>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="contact_email">Contact email</label>
+                        <input
+                            type="email"
+                            id="contact_email"
+                            name="contact_email"
+                            maxlength="255"
+                            value="{{ company.contact_email or '' }}"
+                            placeholder="careers@company.com"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="contact_phone">Contact phone</label>
+                        <input
+                            type="text"
+                            id="contact_phone"
+                            name="contact_phone"
+                            maxlength="20"
+                            value="{{ company.contact_phone or '' }}"
+                            placeholder="+91 98765 43210"
+                        >
+                    </div>
+                </div>
+
+                <div class="form-section-divider">
+                    <h3>HR Details</h3>
+                    <p>Dedicated HR or campus recruitment point of contact.</p>
+                </div>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="hr_name">HR contact name</label>
+                        <input
+                            type="text"
+                            id="hr_name"
+                            name="hr_name"
+                            maxlength="150"
+                            value="{{ company.hr_name or '' }}"
+                            placeholder="e.g. Priya Sharma"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="hr_email">HR email</label>
+                        <input
+                            type="email"
+                            id="hr_email"
+                            name="hr_email"
+                            maxlength="255"
+                            value="{{ company.hr_email or '' }}"
+                            placeholder="hr@company.com"
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="hr_phone">HR phone</label>
+                        <input
+                            type="text"
+                            id="hr_phone"
+                            name="hr_phone"
+                            maxlength="20"
+                            value="{{ company.hr_phone or '' }}"
+                            placeholder="+91 98765 43211"
+                        >
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <a href="/dashboard" class="cancel-button">Cancel</a>
+                    <button type="submit" class="primary-button">Save Company Profile</button>
+                </div>
+            </form>
+        </section>
+
+        <footer class="dashboard-footer">
+            <span>© 2026 InternBridge</span>
+            <span>AI-Powered Smart Internship Management Platform</span>
+        </footer>
+    </main>
+</div>
+
+<script>
+const logoInput = document.getElementById("logo");
+const previewFrame = document.getElementById("logo-preview-frame");
+
+if (logoInput && previewFrame) {
+    logoInput.addEventListener("change", function (event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            previewFrame.innerHTML = "";
+            const img = document.createElement("img");
+            img.src = e.target.result;
+            img.alt = "Selected company logo preview";
+            previewFrame.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+</script>
+</body>
+</html>

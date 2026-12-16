@@ -21,6 +21,9 @@
             <a href="/dashboard" class="nav-link">
                 <span class="nav-icon">▦</span> Dashboard
             </a>
+            <a href="/company/profile" class="nav-link">
+                <span class="nav-icon">🏢</span> Company Profile
+            </a>
             <a href="/company/internships" class="nav-link active">
                 <span class="nav-icon">▤</span> My Internships
             </a>
@@ -120,10 +123,25 @@
                         {{ internship.description[:150] }}{% if internship.description|length > 150 %}...{% endif %}
                     </p>
 
+                    {% if internship.eligibility %}
+                    <p class="internship-eligibility">
+                        <strong>Eligibility:</strong>
+                        {{ internship.eligibility[:110] }}{% if internship.eligibility|length > 110 %}...{% endif %}
+                    </p>
+                    {% endif %}
+
+                    {% if internship.required_skills %}
+                    <div class="internship-skill-tags">
+                        {% for skill in internship.required_skills[:5] %}
+                        <span>{{ skill }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
                     <div class="internship-meta">
                         <div>
-                            <span>Type</span>
-                            <strong>{{ internship.internship_type or "Not specified" }}</strong>
+                            <span>Work Mode</span>
+                            <strong>{{ internship.work_mode or internship.internship_type or "Not specified" }}</strong>
                         </div>
                         <div>
                             <span>Duration</span>

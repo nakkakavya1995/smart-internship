@@ -39,14 +39,15 @@
         <a href="/dashboard" class="nav-link active">
             <span class="nav-icon">▦</span> Dashboard
         </a>
+        <a href="/company/profile" class="nav-link">
+            <span class="nav-icon">🏢</span> Company Profile
+        </a>
         <a href="/company/internships" class="nav-link">
             <span class="nav-icon">▤</span> My Internships
         </a>
-        {% if profile and profile.is_approved %}
         <a href="/company/internships/new" class="nav-link">
             <span class="nav-icon">＋</span> Post Internship
         </a>
-        {% endif %}
         <a href="/company/applications" class="nav-link">
             <span class="nav-icon">♙</span> Applications
         </a>
@@ -163,12 +164,51 @@
                 </article>
 
                 {% elif role == "company" %}
+                {% if profile and not profile.is_approved %}
+                <div class="approval-notice">
+                    <strong>Company approval pending</strong>
+                    <p>Complete your Company Profile so administrators can approve your organization. You can publish internships right after approval.</p>
+                </div>
+                {% endif %}
+
+                {% if company_stats %}
+                <div class="company-dashboard-stats">
+                    <div class="company-stat-card">
+                        <span>Total Internships</span>
+                        <strong>{{ company_stats.total_internships }}</strong>
+                    </div>
+                    <div class="company-stat-card">
+                        <span>Open Postings</span>
+                        <strong>{{ company_stats.open_internships }}</strong>
+                    </div>
+                    <div class="company-stat-card">
+                        <span>Total Applications</span>
+                        <strong>{{ company_stats.total_applications }}</strong>
+                    </div>
+                    <div class="company-stat-card">
+                        <span>Shortlisted &amp; Selected</span>
+                        <strong>{{ company_stats.shortlisted_or_selected }}</strong>
+                    </div>
+                </div>
+                {% endif %}
+
                 <article class="workspace-card">
-                    <div class="workspace-card-header">
-                        <div class="workspace-icon">🏢</div>
-                        <div>
-                            <h3>Company workspace</h3>
-                            <p>Manage your organization information and internship activities.</p>
+                    <div class="workspace-card-header company-card-header">
+                        <div class="company-card-identity">
+                            <div class="workspace-icon company-logo-thumb">
+                                {% if profile and profile.logo_path %}
+                                <img src="/company/{{ profile.id }}/logo" alt="{{ profile.company_name }} logo">
+                                {% else %}
+                                <span>{{ profile.company_name[0]|upper if profile and profile.company_name else '🏢' }}</span>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <h3>{{ profile.company_name if profile else "Company Profile" }}</h3>
+                                <p>Manage your organization details, contact information, and HR point of contact.</p>
+                            </div>
+                        </div>
+                        <div class="company-header-actions">
+                            <a href="/company/profile" class="primary-button">Add / Update Profile</a>
                         </div>
                     </div>
 
@@ -190,14 +230,93 @@
                             <strong>{{ profile.company_size or "Not added yet" if profile else "Not added yet" }}</strong>
                         </div>
                         <div class="detail-item">
+                            <span>Website</span>
+                            {% if profile and profile.website %}
+                            <strong><a href="{{ profile.website }}" target="_blank" rel="noopener noreferrer" class="inline-link">{{ profile.website }}</a></strong>
+                            {% else %}
+                            <strong>Not added yet</strong>
+                            {% endif %}
+                        </div>
+                        <div class="detail-item">
                             <span>Approval status</span>
                             <strong>{{ "Approved" if profile and profile.is_approved else "Pending approval" }}</strong>
                         </div>
                         <div class="detail-item">
-                            <span>Website</span>
-                            <strong>{{ profile.website or "Not added yet" if profile else "Not added yet" }}</strong>
+                            <span>Contact email</span>
+                            <strong>{{ profile.contact_email or "Not added yet" if profile else "Not added yet" }}</strong>
+                        </div>
+                        <div class="detail-item">
+                            <span>Contact phone</span>
+                            <strong>{{ profile.contact_phone or "Not added yet" if profile else "Not added yet" }}</strong>
+                        </div>
+                        <div class="detail-item">
+                            <span>HR contact name</span>
+                            <strong>{{ profile.hr_name or "Not added yet" if profile else "Not added yet" }}</strong>
+                        </div>
+                        <div class="detail-item">
+                            <span>HR email</span>
+                            <strong>{{ profile.hr_email or "Not added yet" if profile else "Not added yet" }}</strong>
+                        </div>
+                        <div class="detail-item">
+                            <span>HR phone</span>
+                            <strong>{{ profile.hr_phone or "Not added yet" if profile else "Not added yet" }}</strong>
                         </div>
                     </div>
+
+                    <div class="company-description-box">
+                        <span>About company</span>
+                        <p>{{ profile.description or "No company description added yet. Click 'Add / Update Profile' to introduce your company to students." if profile else "No company description added yet." }}</p>
+                    </div>
+                </article>
+
+                <article class="workspace-card company-internships-overview">
+                    <div class="workspace-card-header company-card-header">
+                        <div class="company-card-identity">
+                            <div class="workspace-icon">▤</div>
+                            <div>
+                                <h3>Internship Opportunities</h3>
+                                <p>Post internships with skills, eligibility, openings, duration, stipend, work mode, and deadline.</p>
+                            </div>
+                        </div>
+                        <div class="company-header-actions">
+                            <a href="/company/internships" class="secondary-button">Manage All</a>
+                            {% if profile and profile.is_approved %}
+                            <a href="/company/internships/new" class="primary-button">+ Post Internship</a>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if company_internships %}
+                    <div class="dashboard-internship-list">
+                        {% for item in company_internships[:4] %}
+                        <div class="dashboard-internship-row">
+                            <div class="dashboard-internship-info">
+                                <div class="dashboard-internship-title">
+                                    <strong>{{ item.title }}</strong>
+                                    <span class="internship-status {{ 'open-status' if item.status == 'open' else 'closed-status' }}">
+                                        {{ item.status|capitalize }}
+                                    </span>
+                                </div>
+                                <p>
+                                    {{ item.work_mode or item.internship_type or "Work mode not specified" }}
+                                    · {{ item.duration_months or "N/A" }} months
+                                    · ₹{{ item.stipend or 0 }}
+                                    · {{ item.openings or 1 }} openings
+                                    · Deadline: {{ item.application_deadline.strftime('%d %b %Y') if item.application_deadline else "Not specified" }}
+                                </p>
+                            </div>
+                            <a href="/company/internships/{{ item.id }}/edit" class="secondary-button">Edit</a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="company-empty-inline">
+                        <p>No internship opportunities posted yet.</p>
+                        {% if profile and profile.is_approved %}
+                        <a href="/company/internships/new" class="primary-button">Post Your First Internship</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
                 </article>
 
                 {% elif role == "mentor" %}

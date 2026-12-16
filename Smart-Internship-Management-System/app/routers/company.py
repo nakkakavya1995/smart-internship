@@ -1,34 +1,31 @@
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
 from app.models import (
-    User,
     CompanyProfile,
     Internship,
     InternshipApplication,
-    Resume
+    MentorAssignment,
+    MentorProfile,
+    Resume,
+    StudentProfile,
+    User,
 )
 from app.services.skill_match_service import analyze_resume_skill_match
 
-from sqlalchemy import or_
-from app.models import (
-    User,
-    StudentProfile,
-    CompanyProfile,
-    Internship,
-    InternshipApplication,
-    Resume,
-    MentorProfile,
-    MentorAssignment
-)
+MAX_LOGO_SIZE = min(settings.MAX_UPLOAD_SIZE, 5 * 1024 * 1024)
+ALLOWED_LOGO_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_WORK_MODES = {"Remote", "On-site", "Hybrid"}
 
 router = APIRouter(prefix="/company", tags=["Company"])
 
@@ -63,6 +60,243 @@ def get_company_access(request: Request, db: Session):
         return RedirectResponse("/dashboard", status_code=303)
 
     return user, company
+
+
+def _is_valid_logo_bytes(extension: str, content: bytes) -> bool:
+    if extension == ".png":
+        return content.startswith(b"\x89PNG\r\n\x1a\n")
+    if extension in {".jpg", ".jpeg"}:
+        return content.startswith(b"\xff\xd8\xff")
+    if extension == ".webp":
+        return (
+            len(content) >= 12
+            and content[:4] == b"RIFF"
+            and content[8:12] == b"WEBP"
+        )
+    return False
+
+
+def _delete_company_logo_file(company: CompanyProfile) -> None:
+    if not company.logo_path:
+        return
+    logo_dir = (
+        settings.UPLOAD_DIR / "company_logos" / str(company.id)
+    ).resolve()
+    existing_path = Path(company.logo_path).resolve()
+    if existing_path.is_relative_to(logo_dir) and existing_path.is_file():
+        existing_path.unlink(missing_ok=True)
+
+
+def _normalize_website(website: str) -> str | None:
+    cleaned = website.strip()
+    if not cleaned:
+        return None
+    if not cleaned.startswith(("http://", "https://")):
+        cleaned = f"https://{cleaned}"
+    if len(cleaned) > 500 or " " in cleaned or "." not in cleaned:
+        raise ValueError("Invalid website")
+    return cleaned
+
+
+def _parse_optional_date(raw_value: str | None) -> date | None:
+    if raw_value is None:
+        return None
+    cleaned = raw_value.strip()
+    if not cleaned:
+        return None
+    return date.fromisoformat(cleaned)
+
+
+@router.get("/profile")
+def company_profile_page(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    access = get_company_access(request, db)
+
+    if isinstance(access, RedirectResponse):
+        return access
+
+    user, company = access
+
+    return templates.TemplateResponse(
+        request=request,
+        name="company_profile.html",
+        context={
+            "request": request,
+            "user": user,
+            "company": company,
+        }
+    )
+
+
+@router.post("/profile")
+def update_company_profile(
+    request: Request,
+    company_name: str = Form(...),
+    industry: str = Form(""),
+    description: str = Form(""),
+    website: str = Form(""),
+    location: str = Form(""),
+    company_size: str = Form(""),
+    contact_email: str = Form(""),
+    contact_phone: str = Form(""),
+    hr_name: str = Form(""),
+    hr_email: str = Form(""),
+    hr_phone: str = Form(""),
+    remove_logo: bool = Form(False),
+    logo: UploadFile | None = File(None),
+    db: Session = Depends(get_db)
+):
+    access = get_company_access(request, db)
+
+    if isinstance(access, RedirectResponse):
+        return access
+
+    user, company = access
+
+    cleaned_name = company_name.strip()
+    if not cleaned_name or len(cleaned_name) > 200:
+        return RedirectResponse(
+            "/company/profile?error=invalid_company_name",
+            status_code=303
+        )
+
+    cleaned_contact_email = contact_email.strip().lower()
+    if cleaned_contact_email and (
+        "@" not in cleaned_contact_email or len(cleaned_contact_email) > 255
+    ):
+        return RedirectResponse(
+            "/company/profile?error=invalid_email",
+            status_code=303
+        )
+
+    cleaned_hr_email = hr_email.strip().lower()
+    if cleaned_hr_email and (
+        "@" not in cleaned_hr_email or len(cleaned_hr_email) > 255
+    ):
+        return RedirectResponse(
+            "/company/profile?error=invalid_email",
+            status_code=303
+        )
+
+    try:
+        normalized_website = _normalize_website(website)
+    except ValueError:
+        return RedirectResponse(
+            "/company/profile?error=invalid_website",
+            status_code=303
+        )
+
+    new_logo_destination: Path | None = None
+    has_new_logo = bool(logo and logo.filename and logo.filename.strip())
+
+    if has_new_logo:
+        original_name = Path(
+            (logo.filename or "").replace("\\", "/")
+        ).name
+        extension = Path(original_name).suffix.lower()
+
+        if extension not in ALLOWED_LOGO_EXTENSIONS:
+            return RedirectResponse(
+                "/company/profile?error=invalid_logo_type",
+                status_code=303
+            )
+
+        content = logo.file.read(MAX_LOGO_SIZE + 1)
+        if not content:
+            return RedirectResponse(
+                "/company/profile?error=empty_logo",
+                status_code=303
+            )
+
+        if len(content) > MAX_LOGO_SIZE:
+            return RedirectResponse(
+                "/company/profile?error=logo_too_large",
+                status_code=303
+            )
+
+        if not _is_valid_logo_bytes(extension, content):
+            return RedirectResponse(
+                "/company/profile?error=invalid_logo_file",
+                status_code=303
+            )
+
+        logo_directory = (
+            settings.UPLOAD_DIR / "company_logos" / str(company.id)
+        )
+        logo_directory.mkdir(parents=True, exist_ok=True)
+        new_logo_destination = logo_directory / f"{uuid4().hex}{extension}"
+        new_logo_destination.write_bytes(content)
+
+    previous_logo_path = company.logo_path
+
+    company.company_name = cleaned_name
+    company.industry = industry.strip()[:150] or None
+    company.description = description.strip() or None
+    company.website = normalized_website
+    company.location = location.strip()[:200] or None
+    company.company_size = company_size.strip()[:50] or None
+    company.contact_email = cleaned_contact_email or None
+    company.contact_phone = contact_phone.strip()[:20] or None
+    company.hr_name = hr_name.strip()[:150] or None
+    company.hr_email = cleaned_hr_email or None
+    company.hr_phone = hr_phone.strip()[:20] or None
+
+    if new_logo_destination is not None:
+        company.logo_path = str(new_logo_destination.resolve())
+    elif remove_logo:
+        company.logo_path = None
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        if new_logo_destination is not None:
+            new_logo_destination.unlink(missing_ok=True)
+        raise
+
+    if previous_logo_path and (new_logo_destination is not None or remove_logo):
+        logo_dir = (
+            settings.UPLOAD_DIR / "company_logos" / str(company.id)
+        ).resolve()
+        old_path = Path(previous_logo_path).resolve()
+        if (
+            old_path != (new_logo_destination.resolve() if new_logo_destination else None)
+            and old_path.is_relative_to(logo_dir)
+            and old_path.is_file()
+        ):
+            old_path.unlink(missing_ok=True)
+
+    return RedirectResponse(
+        "/company/profile?updated=1",
+        status_code=303
+    )
+
+
+@router.get("/{company_id}/logo")
+def get_company_logo(
+    company_id: int,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    if not request.session.get("user_id"):
+        return Response(status_code=401)
+
+    company = db.query(CompanyProfile).filter(
+        CompanyProfile.id == company_id
+    ).first()
+
+    if not company or not company.logo_path:
+        return Response(status_code=404)
+
+    upload_root = settings.UPLOAD_DIR.resolve()
+    file_path = Path(company.logo_path).resolve()
+
+    if not file_path.is_relative_to(upload_root) or not file_path.is_file():
+        return Response(status_code=404)
+
+    return FileResponse(path=file_path)
 
 
 @router.get("/internships")
@@ -132,15 +366,17 @@ def create_internship(
     request: Request,
     title: str = Form(...),
     description: str = Form(...),
+    eligibility: str = Form(""),
     requirements: str = Form(""),
     required_skills: str = Form(""),
     location: str = Form(""),
+    work_mode: str = Form(""),
     internship_type: str = Form(""),
     duration_months: int = Form(1),
     stipend: Decimal = Form(0),
     openings: int = Form(1),
-    application_deadline: date | None = Form(None),
-    start_date: date | None = Form(None),
+    application_deadline: str = Form(""),
+    start_date: str = Form(""),
     db: Session = Depends(get_db)
 ):
     access = get_company_access(request, db)
@@ -156,7 +392,27 @@ def create_internship(
             status_code=303
         )
 
-    if duration_months < 1 or openings < 1 or stipend < 0:
+    cleaned_title = title.strip()
+    cleaned_description = description.strip()
+    resolved_work_mode = (work_mode or internship_type).strip()
+
+    try:
+        parsed_deadline = _parse_optional_date(application_deadline)
+        parsed_start_date = _parse_optional_date(start_date)
+    except ValueError:
+        return RedirectResponse(
+            "/company/internships?error=invalid_values",
+            status_code=303
+        )
+
+    if (
+        not cleaned_title
+        or not cleaned_description
+        or duration_months < 1
+        or openings < 1
+        or stipend < 0
+        or (resolved_work_mode and resolved_work_mode not in ALLOWED_WORK_MODES)
+    ):
         return RedirectResponse(
             "/company/internships?error=invalid_values",
             status_code=303
@@ -170,17 +426,19 @@ def create_internship(
 
     internship = Internship(
         company_id=company.id,
-        title=title.strip(),
-        description=description.strip(),
-        requirements=requirements.strip(),
+        title=cleaned_title[:200],
+        description=cleaned_description,
+        eligibility=eligibility.strip() or None,
+        requirements=requirements.strip() or None,
         required_skills=skills,
-        location=location.strip(),
-        internship_type=internship_type.strip(),
+        location=location.strip()[:200] or None,
+        work_mode=resolved_work_mode or None,
+        internship_type=resolved_work_mode or None,
         duration_months=duration_months,
         stipend=stipend,
         openings=openings,
-        application_deadline=application_deadline,
-        start_date=start_date,
+        application_deadline=parsed_deadline,
+        start_date=parsed_start_date,
         status="open"
     )
 
@@ -243,15 +501,17 @@ def update_internship(
     request: Request,
     title: str = Form(...),
     description: str = Form(...),
+    eligibility: str = Form(""),
     requirements: str = Form(""),
     required_skills: str = Form(""),
     location: str = Form(""),
+    work_mode: str = Form(""),
     internship_type: str = Form(""),
     duration_months: int = Form(1),
     stipend: Decimal = Form(0),
     openings: int = Form(1),
-    application_deadline: date | None = Form(None),
-    start_date: date | None = Form(None),
+    application_deadline: str = Form(""),
+    start_date: str = Form(""),
     db: Session = Depends(get_db)
 ):
     access = get_company_access(request, db)
@@ -278,27 +538,49 @@ def update_internship(
             status_code=303
         )
 
-    if duration_months < 1 or openings < 1 or stipend < 0:
+    cleaned_title = title.strip()
+    cleaned_description = description.strip()
+    resolved_work_mode = (work_mode or internship_type).strip()
+
+    try:
+        parsed_deadline = _parse_optional_date(application_deadline)
+        parsed_start_date = _parse_optional_date(start_date)
+    except ValueError:
         return RedirectResponse(
             "/company/internships?error=invalid_values",
             status_code=303
         )
 
-    internship.title = title.strip()
-    internship.description = description.strip()
-    internship.requirements = requirements.strip()
+    if (
+        not cleaned_title
+        or not cleaned_description
+        or duration_months < 1
+        or openings < 1
+        or stipend < 0
+        or (resolved_work_mode and resolved_work_mode not in ALLOWED_WORK_MODES)
+    ):
+        return RedirectResponse(
+            "/company/internships?error=invalid_values",
+            status_code=303
+        )
+
+    internship.title = cleaned_title[:200]
+    internship.description = cleaned_description
+    internship.eligibility = eligibility.strip() or None
+    internship.requirements = requirements.strip() or None
     internship.required_skills = [
         skill.strip()
         for skill in required_skills.split(",")
         if skill.strip()
     ]
-    internship.location = location.strip()
-    internship.internship_type = internship_type.strip()
+    internship.location = location.strip()[:200] or None
+    internship.work_mode = resolved_work_mode or None
+    internship.internship_type = resolved_work_mode or None
     internship.duration_months = duration_months
     internship.stipend = stipend
     internship.openings = openings
-    internship.application_deadline = application_deadline
-    internship.start_date = start_date
+    internship.application_deadline = parsed_deadline
+    internship.start_date = parsed_start_date
 
     db.commit()
 

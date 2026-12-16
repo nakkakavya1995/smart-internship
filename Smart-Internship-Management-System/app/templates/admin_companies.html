@@ -110,6 +110,9 @@
                         {% for company in companies %}
                         <tr>
                             <td class="user-name">
+                                {% if company.logo_path %}
+                                <img src="/company/{{ company.id }}/logo" alt="{{ company.company_name }} logo" style="width:28px;height:28px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px;">
+                                {% endif %}
                                 {{ company.company_name }}
                                 {% if company.website %}
                                 <br>
@@ -120,7 +123,9 @@
                             </td>
 
                             <td>
-                                {% if company.user %}
+                                {% if company.hr_name %}
+                                    {{ company.hr_name }} (HR)
+                                {% elif company.user %}
                                     {{ company.user.full_name }}
                                 {% else %}
                                     —
@@ -128,10 +133,15 @@
                             </td>
 
                             <td>
-                                {% if company.user %}
+                                {% if company.contact_email %}
+                                    {{ company.contact_email }}
+                                {% elif company.user %}
                                     {{ company.user.email }}
                                 {% else %}
                                     —
+                                {% endif %}
+                                {% if company.contact_phone %}
+                                <br><small>{{ company.contact_phone }}</small>
                                 {% endif %}
                             </td>
 

@@ -80,17 +80,26 @@
         <section class="student-section">
 
             <div class="student-section-header">
-                <div>
-                    <span class="section-eyebrow">INTERNSHIP OPPORTUNITY</span>
-                    <h2>{{ internship.title }}</h2>
-                    <p>{{ internship.company.company_name }}</p>
+                <div style="display:flex;align-items:center;gap:14px;">
+                    {% if internship.company.logo_path %}
+                    <img src="/company/{{ internship.company.id }}/logo" alt="{{ internship.company.company_name }} logo" style="width:52px;height:52px;border-radius:10px;object-fit:cover;border:1px solid #e2e8f0;">
+                    {% endif %}
+                    <div>
+                        <span class="section-eyebrow">INTERNSHIP OPPORTUNITY</span>
+                        <h2>{{ internship.title }}</h2>
+                        <p>
+                            {{ internship.company.company_name }}
+                            {% if internship.company.industry %} · {{ internship.company.industry }}{% endif %}
+                            {% if internship.company.location %} · {{ internship.company.location }}{% endif %}
+                        </p>
+                    </div>
                 </div>
                 <span class="student-open-badge">Open</span>
             </div>
 
             <div class="student-internship-meta">
                 <span>{{ internship.location or 'Location not specified' }}</span>
-                <span>{{ internship.internship_type or 'Not specified' }}</span>
+                <span>{{ internship.work_mode or internship.internship_type or 'Not specified' }}</span>
                 <span>
                     {% if internship.duration_months %}
                         {{ internship.duration_months }} months
@@ -155,10 +164,31 @@
                 <p>{{ internship.description or 'No description provided.' }}</p>
             </div>
 
+            {% if internship.eligibility %}
+            <div class="student-detail-section">
+                <h3>Eligibility</h3>
+                <p>{{ internship.eligibility }}</p>
+            </div>
+            {% endif %}
+
             <div class="student-detail-section">
                 <h3>Requirements</h3>
                 <p>{{ internship.requirements or 'No additional requirements specified.' }}</p>
             </div>
+
+            {% if internship.company.description or internship.company.website %}
+            <div class="student-detail-section">
+                <h3>About {{ internship.company.company_name }}</h3>
+                {% if internship.company.description %}
+                <p>{{ internship.company.description }}</p>
+                {% endif %}
+                {% if internship.company.website %}
+                <p style="margin-top:8px;">
+                    Website: <a href="{{ internship.company.website }}" target="_blank" rel="noopener noreferrer">{{ internship.company.website }}</a>
+                </p>
+                {% endif %}
+            </div>
+            {% endif %}
 
             <div class="student-detail-section">
                 <h3>Required Skills</h3>

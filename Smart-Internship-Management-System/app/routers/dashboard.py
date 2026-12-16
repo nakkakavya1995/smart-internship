@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import Internship, InternshipApplication, User
 
 
 router = APIRouter(tags=["Dashboard"])
@@ -38,12 +38,42 @@ def dashboard(
         )
 
     profile = None
+    company_internships = []
+    company_stats = None
 
     if user.role == "student":
         profile = user.student_profile
 
     elif user.role == "company":
         profile = user.company_profile
+        if profile:
+            company_internships = (
+                db.query(Internship)
+                .filter(Internship.company_id == profile.id)
+                .order_by(Internship.created_at.desc())
+                .all()
+            )
+            company_applications = (
+                db.query(InternshipApplication)
+                .join(
+                    Internship,
+                    InternshipApplication.internship_id == Internship.id
+                )
+                .filter(Internship.company_id == profile.id)
+                .all()
+            )
+            company_stats = {
+                "total_internships": len(company_internships),
+                "open_internships": sum(
+                    1 for item in company_internships if item.status == "open"
+                ),
+                "total_applications": len(company_applications),
+                "shortlisted_or_selected": sum(
+                    1
+                    for app in company_applications
+                    if app.status in {"shortlisted", "selected"}
+                ),
+            }
 
     elif user.role == "mentor":
         profile = user.mentor_profile
@@ -55,6 +85,8 @@ def dashboard(
             "request": request,
             "user": user,
             "profile": profile,
-            "role": user.role
+            "role": user.role,
+            "company_internships": company_internships,
+            "company_stats": company_stats,
         }
     )
