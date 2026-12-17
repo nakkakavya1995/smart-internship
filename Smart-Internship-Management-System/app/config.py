@@ -46,6 +46,26 @@ class Settings:
         "FIREBASE_SERVICE_ACCOUNT_PATH",
         ""
     )
+    FIREBASE_SERVICE_ACCOUNT_JSON = os.getenv(
+        "FIREBASE_SERVICE_ACCOUNT_JSON",
+        ""
+    )
+
+    @property
+    def has_firebase_web_config(self) -> bool:
+        return all([
+            self.FIREBASE_API_KEY,
+            self.FIREBASE_AUTH_DOMAIN,
+            self.FIREBASE_PROJECT_ID,
+            self.FIREBASE_APP_ID,
+        ])
+
+    @property
+    def has_firebase_admin_config(self) -> bool:
+        return bool(
+            self.FIREBASE_SERVICE_ACCOUNT_JSON
+            or self.FIREBASE_SERVICE_ACCOUNT_PATH
+        )
 
 
 settings = Settings()

@@ -107,6 +107,8 @@
             </div>
             {% endif %}
 
+            <div id="firebase-alert" class="alert error" hidden></div>
+
             <form action="/login" method="POST">
 
                 <div class="form-group">
@@ -145,8 +147,16 @@
                     </div>
                 </div>
 
+                <div class="auth-helper-row">
+                    <a href="#" id="firebase-forgot-password" class="helper-link">Forgot password?</a>
+                </div>
+
                 <button type="submit" class="primary-button">
                     Sign In <span>→</span>
+                </button>
+
+                <button type="button" id="firebase-email-signin" class="secondary-auth-button">
+                    Sign In with Firebase Email
                 </button>
 
             </form>

@@ -1,26 +1,27 @@
 import secrets
 
-from fastapi.responses import JSONResponse
-from firebase_admin import exceptions as firebase_exceptions
-
-from app.config import settings
-from app.services.firebase_service import verify_firebase_token
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models import (
-    User,
-    StudentProfile,
     CompanyProfile,
-    MentorProfile
+    MentorProfile,
+    StudentProfile,
+    User,
 )
 from app.services.auth_service import (
     hash_password,
-    verify_password
+    verify_password,
+)
+from app.services.firebase_service import (
+    FirebaseConfigError,
+    FirebaseTokenError,
+    verify_firebase_token,
 )
 
 
@@ -203,52 +204,71 @@ def logout_user(request: Request):
 
 @router.get("/firebase-config")
 def firebase_config():
-    if not all([
-        settings.FIREBASE_API_KEY,
-        settings.FIREBASE_AUTH_DOMAIN,
-        settings.FIREBASE_PROJECT_ID,
-        settings.FIREBASE_APP_ID
-    ]):
+    if not settings.has_firebase_web_config:
         return JSONResponse(
             status_code=503,
-            content={"detail": "Firebase web configuration is incomplete."}
+            content={
+                "enabled": False,
+                "detail": "Firebase authentication is not configured yet. Add FIREBASE_* settings to .env.",
+            }
         )
 
     return {
+        "enabled": True,
         "apiKey": settings.FIREBASE_API_KEY,
         "authDomain": settings.FIREBASE_AUTH_DOMAIN,
         "projectId": settings.FIREBASE_PROJECT_ID,
         "storageBucket": settings.FIREBASE_STORAGE_BUCKET,
         "messagingSenderId": settings.FIREBASE_MESSAGING_SENDER_ID,
-        "appId": settings.FIREBASE_APP_ID
+        "appId": settings.FIREBASE_APP_ID,
     }
 
 
-@router.post("/auth/google")
-async def google_auth(
-    request: Request,
-    db: Session = Depends(get_db)
-):
+def _dashboard_url_for_role(role: str) -> str:
+    if role == "admin":
+        return "/admin"
+    if role == "mentor":
+        return "/mentor/dashboard"
+    return "/dashboard"
+
+
+async def _authenticate_firebase_request(request: Request, db: Session):
     try:
         data = await request.json()
 
-        id_token = data.get("id_token")
-        requested_role = data.get("role", "").strip().lower()
-        company_name = data.get("company_name", "").strip()
+        id_token = (data.get("id_token") or "").strip()
+        requested_role = (data.get("role") or "").strip().lower()
+        company_name = (data.get("company_name") or "").strip()
+        provided_name = (data.get("full_name") or "").strip()
 
         if not id_token:
             return JSONResponse(
                 status_code=400,
-                content={"detail": "Google authentication token is missing."}
+                content={"detail": "Firebase authentication token is missing."}
             )
 
         decoded_token = verify_firebase_token(id_token)
 
-        email = decoded_token.get("email", "").strip().lower()
-        full_name = decoded_token.get("name", "").strip()
-        email_verified = decoded_token.get("email_verified", False)
+        firebase_uid = (
+            decoded_token.get("uid")
+            or decoded_token.get("user_id")
+            or ""
+        ).strip()
+        email = (decoded_token.get("email") or "").strip().lower()
+        full_name = (decoded_token.get("name") or provided_name).strip()
+        email_verified = bool(decoded_token.get("email_verified", False))
+        sign_in_provider = (
+            (decoded_token.get("firebase") or {}).get("sign_in_provider")
+            or "firebase"
+        )
 
-        if not email or not email_verified:
+        if not email:
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "A valid email address is required for Firebase sign-in."}
+            )
+
+        if sign_in_provider == "google.com" and not email_verified:
             return JSONResponse(
                 status_code=403,
                 content={"detail": "Please use a verified Google email address."}
@@ -257,9 +277,11 @@ async def google_auth(
         if not full_name:
             full_name = email.split("@")[0]
 
-        user = db.query(User).filter(
-            User.email == email
-        ).first()
+        user = None
+        if firebase_uid:
+            user = db.query(User).filter(User.firebase_uid == firebase_uid).first()
+        if not user:
+            user = db.query(User).filter(User.email == email).first()
 
         if user:
             if not user.is_active:
@@ -268,7 +290,12 @@ async def google_auth(
                     content={"detail": "Your account is inactive. Please contact support."}
                 )
 
-            user.is_verified = True
+            if firebase_uid and not user.firebase_uid:
+                user.firebase_uid = firebase_uid
+            if email_verified:
+                user.is_verified = True
+            if user.auth_provider == "local" and sign_in_provider:
+                user.auth_provider = sign_in_provider
 
         else:
             if requested_role not in ["student", "company", "mentor"]:
@@ -282,12 +309,12 @@ async def google_auth(
             user = User(
                 full_name=full_name[:150],
                 email=email,
-                password_hash=hash_password(
-                    secrets.token_urlsafe(32)
-                ),
+                password_hash=hash_password(secrets.token_urlsafe(32)),
                 role=requested_role,
+                firebase_uid=firebase_uid or None,
+                auth_provider=sign_in_provider[:30],
                 is_active=True,
-                is_verified=True
+                is_verified=email_verified,
             )
 
             db.add(user)
@@ -295,13 +322,11 @@ async def google_auth(
 
             if requested_role == "student":
                 profile = StudentProfile(user_id=user.id)
-
             elif requested_role == "company":
                 profile = CompanyProfile(
                     user_id=user.id,
-                    company_name=(company_name or full_name)[:200]
+                    company_name=(company_name or full_name)[:200],
                 )
-
             else:
                 profile = MentorProfile(user_id=user.id)
 
@@ -313,33 +338,52 @@ async def google_auth(
         request.session.clear()
         request.session["user_id"] = user.id
         request.session["user_role"] = user.role
-
-        dashboard_url = (
-            "/admin" if user.role == "admin"
-            else "/mentor/dashboard" if user.role == "mentor"
-            else "/dashboard"
-        )
+        request.session["auth_provider"] = sign_in_provider
 
         return {
             "success": True,
-            "redirect_url":  dashboard_url
+            "redirect_url": _dashboard_url_for_role(user.role),
+            "provider": sign_in_provider,
         }
 
-    except firebase_exceptions.FirebaseError:
+    except FirebaseConfigError as exc:
+        db.rollback()
+        return JSONResponse(
+            status_code=503,
+            content={"detail": str(exc)}
+        )
+
+    except FirebaseTokenError as exc:
         db.rollback()
         return JSONResponse(
             status_code=401,
-            content={"detail": "Google authentication failed. Please try again."}
+            content={"detail": str(exc)}
         )
 
     except (ValueError, TypeError):
         db.rollback()
         return JSONResponse(
             status_code=400,
-            content={"detail": "Invalid Google authentication request."}
+            content={"detail": "Invalid Firebase authentication request."}
         )
 
     except Exception:
         db.rollback()
         raise
+
+
+@router.post("/auth/firebase")
+async def firebase_auth(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    return await _authenticate_firebase_request(request, db)
+
+
+@router.post("/auth/google")
+async def google_auth(
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    return await _authenticate_firebase_request(request, db)
 

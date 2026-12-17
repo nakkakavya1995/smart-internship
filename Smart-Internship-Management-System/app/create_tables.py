@@ -5,6 +5,10 @@ from app import models
 
 
 SCHEMA_ADDITIONS = {
+    "users": {
+        "firebase_uid": "VARCHAR(128)",
+        "auth_provider": "VARCHAR(30) DEFAULT 'local'",
+    },
     "company_profiles": {
         "logo_path": "VARCHAR(500)",
         "contact_email": "VARCHAR(255)",
