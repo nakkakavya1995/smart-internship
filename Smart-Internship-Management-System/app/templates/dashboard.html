@@ -13,81 +13,64 @@
 </head>
 <body>
     <div class="{% if role == 'admin' %}admin-layout{% else %}dashboard-layout{% endif %}">
-        
-<aside class="sidebar">
-    <div class="brand">
-        <div class="brand-icon">IB</div>
-        <span>InternBridge</span>
-    </div>
-
-    {% if role == "admin" %}
-    <div class="sidebar-label">ADMIN WORKSPACE</div>
-
-    <nav class="sidebar-nav">
-        <a href="/admin">▦ Dashboard</a>
-        <a href="/admin/users">♙ User Management</a>
-        <a href="/admin/companies">▣ Company Management</a>
-        <a href="/admin/internships">▤ Internship Management</a>
-        <a href="/admin/mentors">Mentor Management</a>
-        <a href="/dashboard" class="active">↗ User Workspace</a>
-    </nav>
-
-    {% elif role == "company" %}
-    <div class="sidebar-label">COMPANY WORKSPACE</div>
-
-    <nav class="sidebar-nav">
-        <a href="/dashboard" class="nav-link active">
-            <span class="nav-icon">▦</span> Dashboard
-        </a>
-        <a href="/company/profile" class="nav-link">
-            <span class="nav-icon">🏢</span> Company Profile
-        </a>
-        <a href="/company/internships" class="nav-link">
-            <span class="nav-icon">▤</span> My Internships
-        </a>
-        <a href="/company/internships/new" class="nav-link">
-            <span class="nav-icon">＋</span> Post Internship
-        </a>
-        <a href="/company/applications" class="nav-link">
-            <span class="nav-icon">♙</span> Applications
-        </a>
-    </nav>
-
-    {% elif role == "student" %}
-    <div class="sidebar-label">STUDENT WORKSPACE</div>
-
-    <nav class="sidebar-nav">
-        <a href="/dashboard" class="nav-link active">▦ Dashboard</a>
-        <a href="/student/internships" class="nav-link">▤ Browse Internships</a>
-        <a href="/student/applications" class="nav-link">▣ My Applications</a>
-        <a href="/student/resumes" class="nav-link">📄 My Resumes</a>
-    </nav>
-    {% else %}
-    <div class="sidebar-label">USER WORKSPACE</div>
-
-    <nav class="sidebar-nav">
-        <a href="/dashboard" class="nav-link active">▦ Dashboard</a>
-    </nav>
-    {% endif %}
-
-    <div class="sidebar-bottom">
-        <div class="{% if role == 'admin' %}admin-profile{% else %}admin-profile{% endif %}">
-            <div class="avatar">
-                {{ user.full_name[0]|upper }}
+        {% if role == "company" %}
+        {% set active_nav = "dashboard" %}
+        {% include "partials/company_sidebar.html" %}
+        {% else %}
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="brand-icon">IB</div>
+                <span>InternBridge</span>
             </div>
-            <div>
-                <strong>{{ user.full_name }}</strong>
-                <span>{{ role|capitalize }}</span>
-            </div>
-        </div>
 
-        <form action="/logout" method="POST">
-            <button type="submit" class="logout-button">
-                ↪ Sign out
-            </button>
-        </form>
-    </div>
-</aside>
+            {% if role == "admin" %}
+            <div class="sidebar-label">ADMIN WORKSPACE</div>
+
+            <nav class="sidebar-nav">
+                <a href="/admin">▦ Dashboard</a>
+                <a href="/admin/users">♙ User Management</a>
+                <a href="/admin/companies">▣ Company Management</a>
+                <a href="/admin/internships">▤ Internship Management</a>
+                <a href="/admin/mentors">Mentor Management</a>
+                <a href="/dashboard" class="active">↗ User Workspace</a>
+            </nav>
+
+            {% elif role == "student" %}
+            <div class="sidebar-label">STUDENT WORKSPACE</div>
+
+            <nav class="sidebar-nav">
+                <a href="/dashboard" class="nav-link active">▦ Dashboard</a>
+                <a href="/student/internships" class="nav-link">▤ Browse Internships</a>
+                <a href="/student/applications" class="nav-link">▣ My Applications</a>
+                <a href="/student/resumes" class="nav-link">📄 My Resumes</a>
+            </nav>
+            {% else %}
+            <div class="sidebar-label">USER WORKSPACE</div>
+
+            <nav class="sidebar-nav">
+                <a href="/dashboard" class="nav-link active">▦ Dashboard</a>
+            </nav>
+            {% endif %}
+
+            <div class="sidebar-bottom">
+                <div class="admin-profile">
+                    <div class="avatar">
+                        {{ user.full_name[0]|upper }}
+                    </div>
+                    <div>
+                        <strong>{{ user.full_name }}</strong>
+                        <span>{{ role|capitalize }}</span>
+                    </div>
+                </div>
+
+                <form action="/logout" method="POST">
+                    <button type="submit" class="logout-button">
+                        ↪ Sign out
+                    </button>
+                </form>
+            </div>
+        </aside>
+        {% endif %}
 
         <main class="main-content">
             <header class="topbar">
@@ -317,6 +300,36 @@
                         {% endif %}
                     </div>
                     {% endif %}
+                </article>
+
+                <article class="workspace-card company-internships-overview">
+                    <div class="workspace-card-header company-card-header">
+                        <div class="company-card-identity">
+                            <div class="workspace-icon">♙</div>
+                            <div>
+                                <h3>Candidate Pipeline &amp; Resume Review</h3>
+                                <p>Filter applicants, inspect AI ATS scores, shortlist suitable students, and finalize selections.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pipeline-quick-grid">
+                        <a href="/company/applications" class="pipeline-quick-card">
+                            <span>Applications &amp; Resume Review</span>
+                            <strong>{{ company_stats.total_applications if company_stats else 0 }}</strong>
+                            <small>Filter applicants, view details, download resumes &amp; check ATS feedback →</small>
+                        </a>
+                        <a href="/company/shortlisted" class="pipeline-quick-card">
+                            <span>Shortlisted Candidates</span>
+                            <strong>{{ company_stats.shortlisted if company_stats else 0 }}</strong>
+                            <small>Review shortlisted students and promote to selected →</small>
+                        </a>
+                        <a href="/company/selected" class="pipeline-quick-card">
+                            <span>Selected Candidates</span>
+                            <strong>{{ company_stats.selected if company_stats else 0 }}</strong>
+                            <small>Manage selected interns, statuses, and mentor assignments →</small>
+                        </a>
+                    </div>
                 </article>
 
                 {% elif role == "mentor" %}

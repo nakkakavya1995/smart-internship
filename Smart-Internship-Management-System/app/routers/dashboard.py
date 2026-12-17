@@ -68,6 +68,12 @@ def dashboard(
                     1 for item in company_internships if item.status == "open"
                 ),
                 "total_applications": len(company_applications),
+                "shortlisted": sum(
+                    1 for app in company_applications if app.status == "shortlisted"
+                ),
+                "selected": sum(
+                    1 for app in company_applications if app.status == "selected"
+                ),
                 "shortlisted_or_selected": sum(
                     1
                     for app in company_applications

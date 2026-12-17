@@ -1,0 +1,46 @@
+<aside class="sidebar">
+    <div class="brand">
+        <div class="brand-icon">IB</div>
+        <span>InternBridge</span>
+    </div>
+
+    <div class="sidebar-label">COMPANY WORKSPACE</div>
+
+    <nav class="sidebar-nav">
+        <a href="/dashboard" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">
+            <span class="nav-icon">▦</span> Dashboard
+        </a>
+        <a href="/company/profile" class="nav-link {% if active_nav == 'profile' %}active{% endif %}">
+            <span class="nav-icon">🏢</span> Company Profile
+        </a>
+        <a href="/company/internships" class="nav-link {% if active_nav == 'internships' %}active{% endif %}">
+            <span class="nav-icon">▤</span> My Internships
+        </a>
+        <a href="/company/internships/new" class="nav-link {% if active_nav == 'post_internship' %}active{% endif %}">
+            <span class="nav-icon">＋</span> Post Internship
+        </a>
+        <a href="/company/applications" class="nav-link {% if active_nav == 'applications' %}active{% endif %}">
+            <span class="nav-icon">♙</span> Applications
+        </a>
+        <a href="/company/shortlisted" class="nav-link {% if active_nav == 'shortlisted' %}active{% endif %}">
+            <span class="nav-icon">★</span> Shortlisted
+        </a>
+        <a href="/company/selected" class="nav-link {% if active_nav == 'selected' %}active{% endif %}">
+            <span class="nav-icon">✓</span> Selected
+        </a>
+    </nav>
+
+    <div class="sidebar-bottom">
+        <div class="admin-profile">
+            <div class="avatar">{{ user.full_name[0]|upper }}</div>
+            <div>
+                <strong>{{ user.full_name }}</strong>
+                <span>Company Account</span>
+            </div>
+        </div>
+
+        <form action="/logout" method="POST">
+            <button type="submit" class="logout-button">↪ Sign out</button>
+        </form>
+    </div>
+</aside>

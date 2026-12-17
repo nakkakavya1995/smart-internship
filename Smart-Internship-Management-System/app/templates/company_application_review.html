@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>InternBridge | Candidate &amp; Resume Review</title>
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+    <link rel="stylesheet" href="/static/css/company.css">
+</head>
+<body>
+<div class="dashboard-layout">
+    {% include "partials/company_sidebar.html" %}
+
+    <main class="main-content company-main">
+        <header class="topbar">
+            <div>
+                <p class="breadcrumb">Company Workspace / Applications / Candidate Review</p>
+                <h1>Candidate &amp; Resume Review</h1>
+            </div>
+            <div class="topbar-user">
+                <span class="status-dot"></span>
+                <span>{{ company.company_name }}</span>
+            </div>
+        </header>
+
+        <section class="company-welcome">
+            <div>
+                <p class="eyebrow">APPLICATION REVIEW</p>
+                <h2>{{ candidate.full_name }}</h2>
+                <p>
+                    Applied for <strong>{{ application.internship.title }}</strong>
+                    · {{ candidate.email }}
+                    · Status: <strong>{{ application.status|replace('_', ' ')|title }}</strong>
+                </p>
+            </div>
+            <div class="company-header-actions">
+                <a href="/company/applications" class="secondary-button">← All Applications</a>
+                <a href="/company/shortlisted" class="secondary-button">Shortlisted</a>
+                <a href="/company/selected" class="secondary-button">Selected</a>
+            </div>
+        </section>
+
+        {% if request.query_params.get('updated') %}
+        <div class="message success-message">Candidate application status updated successfully.</div>
+        {% elif request.query_params.get('analyzed') %}
+        <div class="message success-message">ATS score and resume feedback generated successfully.</div>
+        {% elif request.query_params.get('mentor_updated') %}
+        <div class="message success-message">Mentor assigned successfully.</div>
+        {% elif request.query_params.get('error') == 'approval_required' %}
+        <div class="message warning-message">Your company must be approved before managing applications.</div>
+        {% elif request.query_params.get('error') == 'resume_not_found' %}
+        <div class="message warning-message">No resume is attached to this application.</div>
+        {% elif request.query_params.get('error') == 'resume_no_text' %}
+        <div class="message warning-message">This resume does not contain enough readable text for ATS evaluation.</div>
+        {% elif request.query_params.get('error') == 'invalid_status' %}
+        <div class="message warning-message">Invalid application status selected.</div>
+        {% endif %}
+
+        {% set current_url = "/company/applications/" ~ application.id ~ "/review" %}
+
+        <section class="review-decision-bar">
+            <div>
+                <h3>Hiring Decision</h3>
+                <p>Shortlist, select, or reject this candidate, or update the application stage.</p>
+            </div>
+
+            <div class="quick-status-actions">
+                <form method="POST" action="/company/applications/{{ application.id }}/status">
+                    <input type="hidden" name="status" value="shortlisted">
+                    <input type="hidden" name="redirect_to" value="{{ current_url }}">
+                    <button type="submit" class="shortlist-button" {% if not company.is_approved %}disabled{% endif %}>
+                        ★ Shortlist
+                    </button>
+                </form>
+
+                <form method="POST" action="/company/applications/{{ application.id }}/status">
+                    <input type="hidden" name="status" value="selected">
+                    <input type="hidden" name="redirect_to" value="{{ current_url }}">
+                    <button type="submit" class="primary-button" {% if not company.is_approved %}disabled{% endif %}>
+                        ✓ Select Candidate
+                    </button>
+                </form>
+
+                <form method="POST" action="/company/applications/{{ application.id }}/status">
+                    <input type="hidden" name="status" value="rejected">
+                    <input type="hidden" name="redirect_to" value="{{ current_url }}">
+                    <button type="submit" class="close-button" {% if not company.is_approved %}disabled{% endif %}>
+                        ✕ Reject
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <div class="review-layout">
+            <section class="review-panel">
+                <div class="review-panel-header">
+                    <div>
+                        <h3>Candidate Details</h3>
+                        <p>Academic profile, contact info, skills, and portfolio links.</p>
+                    </div>
+                    <span class="application-status {{ application.status|lower|replace('_', '-') }}">
+                        {{ application.status|replace('_', ' ')|title }}
+                    </span>
+                </div>
+
+                <div class="applicant-details">
+                    <div>
+                        <span>Full Name</span>
+                        <strong>{{ candidate.full_name }}</strong>
+                    </div>
+                    <div>
+                        <span>Email</span>
+                        <strong>{{ candidate.email }}</strong>
+                    </div>
+                    <div>
+                        <span>Phone</span>
+                        <strong>{{ student.phone or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>Location</span>
+                        <strong>{{ student.location or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>College</span>
+                        <strong>{{ student.college or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>Degree</span>
+                        <strong>{{ student.degree or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>Specialization</span>
+                        <strong>{{ student.specialization or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>Graduation Year</span>
+                        <strong>{{ student.graduation_year or "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>CGPA</span>
+                        <strong>{{ student.cgpa if student.cgpa is not none else "Not provided" }}</strong>
+                    </div>
+                    <div>
+                        <span>Applied On</span>
+                        <strong>{{ application.applied_at.strftime('%d %b %Y, %I:%M %p') if application.applied_at else "Not available" }}</strong>
+                    </div>
+                </div>
+
+                {% if student.linkedin_url or student.github_url or student.portfolio_url %}
+                <div class="candidate-links">
+                    <h4>Profile Links</h4>
+                    <div class="candidate-link-row">
+                        {% if student.linkedin_url %}
+                        <a href="{{ student.linkedin_url }}" target="_blank" rel="noopener noreferrer" class="secondary-button">LinkedIn ↗</a>
+                        {% endif %}
+                        {% if student.github_url %}
+                        <a href="{{ student.github_url }}" target="_blank" rel="noopener noreferrer" class="secondary-button">GitHub ↗</a>
+                        {% endif %}
+                        {% if student.portfolio_url %}
+                        <a href="{{ student.portfolio_url }}" target="_blank" rel="noopener noreferrer" class="secondary-button">Portfolio ↗</a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="applicant-skills">
+                    <h4>Candidate Skills</h4>
+                    {% if student.skills %}
+                        {% if student.skills is string %}
+                        <p>{{ student.skills }}</p>
+                        {% else %}
+                        <div class="skill-list">
+                            {% for skill in student.skills %}
+                            <span>{{ skill }}</span>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                    {% else %}
+                    <p class="muted-copy">No profile skills listed.</p>
+                    {% endif %}
+                </div>
+
+                {% if student.experience %}
+                <div class="application-cover-letter">
+                    <h4>Experience</h4>
+                    <p>{{ student.experience }}</p>
+                </div>
+                {% endif %}
+
+                {% if student.projects %}
+                <div class="application-cover-letter">
+                    <h4>Projects</h4>
+                    {% if student.projects is string %}
+                    <p>{{ student.projects }}</p>
+                    {% else %}
+                    <ul class="feedback-list">
+                        {% for project in student.projects %}
+                        <li>{{ project }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if student.certifications %}
+                <div class="application-cover-letter">
+                    <h4>Certifications</h4>
+                    {% if student.certifications is string %}
+                    <p>{{ student.certifications }}</p>
+                    {% else %}
+                    <div class="skill-list">
+                        {% for cert in student.certifications %}
+                        <span>{{ cert }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if application.cover_letter %}
+                <div class="application-cover-letter">
+                    <h4>Cover Letter</h4>
+                    <p>{{ application.cover_letter }}</p>
+                </div>
+                {% endif %}
+
+                <form method="POST" action="/company/applications/{{ application.id }}/status" class="application-status-form">
+                    <input type="hidden" name="redirect_to" value="{{ current_url }}">
+                    <div class="form-group">
+                        <label for="status-{{ application.id }}">Update Application Status</label>
+                        <select id="status-{{ application.id }}" name="status" {% if not company.is_approved %}disabled{% endif %}>
+                            <option value="under_review" {% if application.status == 'under_review' %}selected{% endif %}>Under Review</option>
+                            <option value="shortlisted" {% if application.status == 'shortlisted' %}selected{% endif %}>Shortlisted</option>
+                            <option value="selected" {% if application.status == 'selected' %}selected{% endif %}>Selected</option>
+                            <option value="rejected" {% if application.status == 'rejected' %}selected{% endif %}>Rejected</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="primary-button" {% if not company.is_approved %}disabled{% endif %}>
+                        Save Status
+                    </button>
+                </form>
+
+                {% if application.status == 'selected' %}
+                <div class="mentor-assignment-panel">
+                    <h4>Mentor Assignment</h4>
+                    {% if application.mentor_assignment %}
+                    <p class="assigned-mentor">
+                        Currently assigned: <strong>{{ application.mentor_assignment.mentor.user.full_name }}</strong>
+                    </p>
+                    {% else %}
+                    <p class="unassigned-mentor">No mentor assigned yet.</p>
+                    {% endif %}
+
+                    {% if mentors %}
+                    <form method="POST" action="/company/applications/{{ application.id }}/mentor" class="mentor-assignment-form">
+                        <input type="hidden" name="redirect_to" value="{{ current_url }}">
+                        <label for="mentor-{{ application.id }}">
+                            {{ 'Change Mentor' if application.mentor_assignment else 'Select Mentor' }}
+                        </label>
+                        <select id="mentor-{{ application.id }}" name="mentor_id" required {% if not company.is_approved %}disabled{% endif %}>
+                            <option value="">Choose a mentor</option>
+                            {% for mentor in mentors %}
+                            <option value="{{ mentor.id }}" {% if application.mentor_assignment and application.mentor_assignment.mentor_id == mentor.id %}selected{% endif %}>
+                                {{ mentor.user.full_name }}{% if mentor.designation %} - {{ mentor.designation }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button type="submit" class="primary-button" {% if not company.is_approved %}disabled{% endif %}>
+                            {{ 'Reassign Mentor' if application.mentor_assignment else 'Assign Mentor' }}
+                        </button>
+                    </form>
+                    {% else %}
+                    <p class="no-mentors-message">No active mentors are associated with your company yet.</p>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </section>
+
+            <section class="review-panel">
+                <div class="review-panel-header">
+                    <div>
+                        <h3>Resume Review &amp; AI ATS Feedback</h3>
+                        <p>Inspect attached resume, required skill match, and ATS evaluation.</p>
+                    </div>
+                    {% if resume_review.has_resume %}
+                    <div class="company-header-actions">
+                        <a href="/company/applications/{{ application.id }}/resume?inline=1" target="_blank" rel="noopener noreferrer" class="secondary-button">
+                            View File ↗
+                        </a>
+                        <a href="/company/applications/{{ application.id }}/resume" class="resume-download-link inline-dl">
+                            Download
+                        </a>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if resume_review.has_resume %}
+                <div class="ats-overview-box">
+                    <div>
+                        <span class="ats-label">AI ATS Score</span>
+                        <strong class="ats-score-number">
+                            {% if resume_review.ats_score is not none %}
+                            {{ "%.0f"|format(resume_review.ats_score) }} / 100
+                            {% else %}
+                            Not evaluated
+                            {% endif %}
+                        </strong>
+                    </div>
+
+                    {% if resume_review.has_readable_text %}
+                    <form method="POST" action="/company/applications/{{ application.id }}/review/analyze">
+                        <button type="submit" class="primary-button">
+                            {{ 'Refresh ATS Review' if resume_review.ats_score is not none else 'Run AI ATS Review' }}
+                        </button>
+                    </form>
+                    {% endif %}
+                </div>
+
+                {% if resume_review.category_scores %}
+                <div class="ats-category-grid">
+                    {% for label, key, max_val in [
+                        ('Technical Skills', 'technical_skills', 25),
+                        ('Projects & Experience', 'projects_experience', 20),
+                        ('Education & Certs', 'education_certifications', 15),
+                        ('Structure & Formatting', 'structure_formatting', 15),
+                        ('Achievements & Impact', 'achievements_impact', 15),
+                        ('Keywords & Summary', 'keywords_summary', 10)
+                    ] %}
+                    {% set val = resume_review.category_scores.get(key, 0) %}
+                    <div class="ats-category-item">
+                        <div class="ats-category-head">
+                            <span>{{ label }}</span>
+                            <strong>{{ "%.0f"|format(val) }}/{{ max_val }}</strong>
+                        </div>
+                        <div class="ats-bar-track">
+                            <div class="ats-bar-fill" style="width: {{ (val / max_val * 100)|round(1) }}%;"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if resume_review.summary %}
+                <div class="ats-feedback-block">
+                    <h4>AI Summary</h4>
+                    <p>{{ resume_review.summary }}</p>
+                </div>
+                {% endif %}
+
+                {% if resume_review.strengths or resume_review.weaknesses or resume_review.suggestions %}
+                <div class="ats-feedback-columns">
+                    {% if resume_review.strengths %}
+                    <div class="ats-feedback-block">
+                        <h4>Strengths</h4>
+                        <ul class="feedback-list">
+                            {% for item in resume_review.strengths %}
+                            <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+
+                    {% if resume_review.weaknesses %}
+                    <div class="ats-feedback-block">
+                        <h4>Areas to Probe / Improve</h4>
+                        <ul class="feedback-list">
+                            {% for item in resume_review.weaknesses %}
+                            <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if resume_review.suggestions %}
+                <div class="ats-feedback-block">
+                    <h4>AI Recommendations</h4>
+                    <ul class="feedback-list">
+                        {% for item in resume_review.suggestions %}
+                        <li>{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                {% if resume_review.detected_skills %}
+                <div class="ats-feedback-block">
+                    <h4>Skills Detected in Resume</h4>
+                    <div class="skill-list">
+                        {% for skill in resume_review.detected_skills %}
+                        <span>{{ skill }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="resume-skill-match">
+                    <h4>Required Internship Skill Match</h4>
+                    {% if resume_review.skill_match.score is not none %}
+                    <div class="resume-match-score">
+                        <span>Match Score</span>
+                        <strong>{{ resume_review.skill_match.score }}%</strong>
+                    </div>
+                    <div class="resume-match-lists">
+                        <div class="resume-match-group">
+                            <h5>Matched Skills</h5>
+                            {% if resume_review.skill_match.matched_skills %}
+                            <div class="resume-match-tags">
+                                {% for skill in resume_review.skill_match.matched_skills %}
+                                <span class="matched-skill">{{ skill }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p>No required skills matched.</p>
+                            {% endif %}
+                        </div>
+                        <div class="resume-match-group">
+                            <h5>Missing Skills</h5>
+                            {% if resume_review.skill_match.missing_skills %}
+                            <div class="resume-match-tags">
+                                {% for skill in resume_review.skill_match.missing_skills %}
+                                <span class="missing-skill">{{ skill }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <p>All required skills matched.</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="muted-copy">Add required skills to the internship or upload a readable resume to calculate skill match.</p>
+                    {% endif %}
+                </div>
+
+                {% if application.resume.file_type|lower == 'pdf' %}
+                <div class="resume-preview-box">
+                    <h4>Resume Document Preview ({{ application.resume.file_name }})</h4>
+                    <iframe
+                        src="/company/applications/{{ application.id }}/resume?inline=1"
+                        title="Candidate Resume Preview"
+                        class="resume-iframe"
+                    ></iframe>
+                </div>
+                {% elif resume_review.has_readable_text %}
+                <div class="resume-preview-box">
+                    <h4>Extracted Resume Content ({{ application.resume.file_name }})</h4>
+                    <pre class="resume-text-preview">{{ application.resume.extracted_text[:4000] }}</pre>
+                </div>
+                {% endif %}
+
+                {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon">📄</div>
+                    <h3>No resume attached</h3>
+                    <p>This student applied without attaching a resume.</p>
+                </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <footer class="dashboard-footer">
+            <span>© 2026 InternBridge</span>
+            <span>AI-Powered Smart Internship Management Platform</span>
+        </footer>
+    </main>
+</div>
+</body>
+</html>

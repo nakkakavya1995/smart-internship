@@ -9,46 +9,8 @@
 </head>
 <body>
 <div class="dashboard-layout">
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon">IB</div>
-            <span>InternBridge</span>
-        </div>
-
-        <div class="sidebar-label">COMPANY WORKSPACE</div>
-
-        <nav class="sidebar-nav">
-            <a href="/dashboard" class="nav-link">
-                <span class="nav-icon">▦</span> Dashboard
-            </a>
-            <a href="/company/profile" class="nav-link active">
-                <span class="nav-icon">🏢</span> Company Profile
-            </a>
-            <a href="/company/internships" class="nav-link">
-                <span class="nav-icon">▤</span> My Internships
-            </a>
-            <a href="/company/internships/new" class="nav-link">
-                <span class="nav-icon">＋</span> Post Internship
-            </a>
-            <a href="/company/applications" class="nav-link">
-                <span class="nav-icon">♙</span> Applications
-            </a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <div class="admin-profile">
-                <div class="avatar">{{ user.full_name[0]|upper }}</div>
-                <div>
-                    <strong>{{ user.full_name }}</strong>
-                    <span>Company Account</span>
-                </div>
-            </div>
-
-            <form action="/logout" method="POST">
-                <button type="submit" class="logout-button">↪ Sign out</button>
-            </form>
-        </div>
-    </aside>
+    {% set active_nav = "profile" %}
+    {% include "partials/company_sidebar.html" %}
 
     <main class="main-content company-main">
         <header class="topbar">
